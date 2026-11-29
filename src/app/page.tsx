@@ -130,7 +130,10 @@ export default async function Home() {
               </article>
             ))}
           </div>
-          <Link href="/announcements" className="btn-outline-b mt-8">All Announcements</Link>
+          <div className="mt-8 flex flex-wrap gap-3">
+                      <Link href="/announcements" className="btn-outline-b">All Announcements</Link>
+                        <Link href="/announcements/request" className="btn-black">Request an Announcement</Link>
+          </div>
         </section>
       )}
 
