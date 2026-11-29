@@ -134,5 +134,6 @@ model AuditLog {
   userEmail String   @default("")
   action    String
   details   String   @default("")
+ip        String   @default("")
   createdAt DateTime @default(now())
 }
