@@ -2,7 +2,7 @@ import { db } from "./db";
 
 export async function getConfig() {
   const cfg = await db.siteConfig.findUnique({ where: { id: 1 } });
-  return cfg ?? { id: 1, discordUrl: "", robloxGroupUrl: "", xUrl: "", bannerText: null };
+  return cfg ?? { id: 1, discordUrl: "", robloxGroupUrl: "", xUrl: "", bannerText: null, maintenanceMode: false, maintenanceMessage: null };
 }
 
 export async function getCommands() {
