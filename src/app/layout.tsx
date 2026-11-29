@@ -24,6 +24,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   if (cfg?.maintenanceMode && !user && !staffPath) {
     return (
       <html lang="en">
+        <head>
+          <script dangerouslySetInnerHTML={{ __html: `(function(){try{if(localStorage.getItem("usmc-theme")==="dark"){document.documentElement.classList.add("dark")}}catch(e){}})();` }} />
+        </head>
         <body className="min-h-screen flex flex-col bg-ink text-paper">
           <main className="flex-1 flex items-center justify-center px-4">
             <div className="text-center max-w-xl py-20">
@@ -42,6 +45,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   }
   return (
     <html lang="en">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: `(function(){try{if(localStorage.getItem("usmc-theme")==="dark"){document.documentElement.classList.add("dark")}}catch(e){}})();` }} />
+      </head>
       <body className="min-h-screen flex flex-col">
         <Header bannerText={cfg?.bannerText} loggedIn={!!user} />
         <main className="flex-1">{children}</main>
