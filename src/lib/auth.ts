@@ -42,7 +42,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     const { payload } = await jwtVerify(token, secret());
     if (!payload.sub) return null;
     const user = await db.user.findUnique({ where: { id: payload.sub } });
-    if (!user) return null;
+    if (!user || user.suspended) return null;
     return { id: user.id, email: user.email, name: user.name, role: user.role, permissions: user.permissions };
   } catch {
     return null;
