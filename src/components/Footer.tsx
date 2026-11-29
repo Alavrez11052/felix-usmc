@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { getConfig } from "@/lib/data";
+import LiveVisitors from "./LiveVisitors";
 
 export default async function Footer() {
   const cfg = await getConfig();
@@ -19,6 +20,9 @@ export default async function Footer() {
             {cfg.discordUrl && <a href={cfg.discordUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-fog">Discord</a>}
             {cfg.robloxGroupUrl && <a href={cfg.robloxGroupUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-fog">Roblox Group</a>}
             {cfg.xUrl && <a href={cfg.xUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-fog">X</a>}
+          </div>
+          <div className="mt-4">
+            <LiveVisitors />
           </div>
         </div>
         <div>
