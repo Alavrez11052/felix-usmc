@@ -381,6 +381,47 @@ export async function deleteAnnouncement(fd: FormData) {
   revalidateSite();
 }
 
+/** Public: anyone can request an announcement. Requests sit in a pending
+ *  queue and are never public until an admin approves one. The hidden
+  *  "website" field is a honeypot: real visitors never see or fill it. */
+export async function submitAnnouncementRequest(fd: FormData) {
+    if (str(fd, "website")) redirect("/announcements/request?sent=1");
+    const requesterName = str(fd, "requesterName").slice(0, 80);
+    const title = str(fd, "title").slice(0, 120);
+    const body = str(fd, "body").slice(0, 2000);
+    if (!requesterName || !title || !body) redirect("/announcements/request?error=1");
+    await db.announcementRequest.create({ data: { requesterName, title, body } });
+    await audit(null, "ANNOUNCEMENT_REQUESTED", `${requesterName}: "${title}"`);
+    revalidateSite();
+    redirect("/announcements/request?sent=1");
+}
+
+/** Admin: publish a pending request as a live announcement. The title and
+ *  text can be edited in the review form before approving. */
+export async function approveAnnouncementRequest(fd: FormData) {
+    const user = await requirePermission("announcements");
+    const id = str(fd, "id");
+    const req = await db.announcementRequest.findUnique({ where: { id } });
+    if (!req) throw new Error("That request no longer exists");
+    const title = str(fd, "title") || req.title;
+    const body = str(fd, "body") || req.body;
+    await db.announcement.create({ data: { title, body, featured: false } });
+    await db.announcementRequest.delete({ where: { id } });
+    await audit(user, "ANNOUNCEMENT_REQUEST_APPROVED", `"${title}" (requested by ${req.requesterName})`);
+    revalidateSite();
+}
+
+export async function denyAnnouncementRequest(fd: FormData) {
+    const user = await requirePermission("announcements");
+    const id = str(fd, "id");
+    const req = await db.announcementRequest.findUnique({ where: { id } });
+    if (req) {
+          await db.announcementRequest.delete({ where: { id } });
+          await audit(user, "ANNOUNCEMENT_REQUEST_DENIED", `"${req.title}" (requested by ${req.requesterName})`);
+    }
+    revalidateSite();
+}
+
 /* ---------------- Affiliates ---------------- */
 
 export async function addAffiliate(fd: FormData) {
