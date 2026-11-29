@@ -120,6 +120,14 @@ model Announcement {
   createdAt DateTime @default(now())
 }
 
+model AnnouncementRequest {
+  id            String   @id @default(cuid())
+  requesterName String
+  title         String
+  body          String   @db.Text
+  createdAt     DateTime @default(now())
+}
+
 model Affiliate {
   id          String @id @default(cuid())
   name        String
