@@ -60,6 +60,17 @@ body { @apply bg-bone text-ink font-sans antialiased; }
 .dark .field, .dark .tbl-input { background-color: #141416; color: #ECECE8; border-color: #3A3A40; }
 .dark .label { color: #A9A9A4; }
 .dark input::placeholder, .dark textarea::placeholder { color: #6E6E68; }
+.dark { color-scheme: dark; }
+/* Buttons keep their exact light mode colors in dark mode. Without these
+   pins, the surface overrides above recolor button text and leave white
+   text on a white (or washed out) background. */
+.dark .btn-black { background-color: #981E32; border-color: #981E32; color: #FFFFFF; }
+.dark .btn-black:hover { background-color: #5E1220; border-color: #5E1220; color: #FFFFFF; }
+.dark .btn-white { background-color: #C5A253; border-color: #C5A253; color: #0A0A0A; }
+.dark .btn-white:hover { background-color: #E9D8A6; border-color: #E9D8A6; color: #0A0A0A; }
+.dark .btn-outline-b { background-color: transparent; border-color: #981E32; color: #D6455B; }
+.dark .btn-outline-b:hover { background-color: #981E32; border-color: #981E32; color: #FFFFFF; }
+.dark input[type="checkbox"], .dark input[type="radio"] { accent-color: #981E32; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
