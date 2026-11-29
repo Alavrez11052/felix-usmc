@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "./db";
 import { audit } from "./audit";
-import { createSession, destroySession, getCurrentUser, hashPassword, requirePermission, requireUser, verifyPassword } from "./auth";
+import { createSession, destroySession, getCurrentUser, hashPassword, requireOwner, requirePermission, requireUser, verifyPassword } from "./auth";
 import { permissionsFromForm } from "./permissions";
 
 const OWNER_EMAIL = "braydenkennedy061@gmail.com";
@@ -39,6 +39,10 @@ export async function login(fd: FormData) {
   if (!user || !(await verifyPassword(password, user.passwordHash))) {
     redirect("/login?error=1");
   }
+  if (user.suspended) {
+    redirect("/login?suspended=1");
+  }
+  await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await audit({ id: user.id, email }, "LOGIN", "");
   await createSession({ id: user.id, email: user.email, name: user.name, role: user.role, permissions: user.permissions });
   redirect("/admin");
@@ -125,6 +129,38 @@ export async function setAdminPermissions(fd: FormData) {
   const permissions = permissionsFromForm(fd);
   await db.user.update({ where: { id }, data: { permissions } });
   await audit(actor, "ADMIN_PERMISSIONS_UPDATED", `${target.email}: ${permissions.join(", ") || "none"}`);
+  revalidateSite();
+}
+
+/* ---------------- Owner Panel ---------------- */
+
+/** Owner only: suspend or unsuspend an administrator. A suspended admin is
+ *  signed out everywhere (sessions stop resolving) and cannot sign back in
+ *  until the owner lifts it. The owner account can never be suspended. */
+export async function setAdminSuspended(fd: FormData) {
+  const owner = await requireOwner();
+  const id = str(fd, "id");
+  const suspend = str(fd, "suspend") === "1";
+  const target = await db.user.findUnique({ where: { id } });
+  if (!target || target.role === "OWNER") throw new Error("Cannot suspend that account");
+  if (target.id === owner.id) throw new Error("You cannot suspend your own account");
+  await db.user.update({ where: { id }, data: { suspended: suspend } });
+  await audit(owner, suspend ? "ADMIN_SUSPENDED" : "ADMIN_UNSUSPENDED", target.email);
+  revalidateSite();
+}
+
+/** Owner only: maintenance mode. While on, visitors see a maintenance page;
+ *  anyone signed in (and the sign-in page itself) still works normally. */
+export async function updateMaintenance(fd: FormData) {
+  const owner = await requireOwner();
+  const on = fd.get("maintenanceMode") === "on";
+  const message = str(fd, "maintenanceMessage");
+  await db.siteConfig.upsert({
+    where: { id: 1 },
+    update: { maintenanceMode: on, maintenanceMessage: message || null },
+    create: { id: 1, maintenanceMode: on, maintenanceMessage: message || null },
+  });
+  await audit(owner, on ? "MAINTENANCE_ON" : "MAINTENANCE_OFF", message);
   revalidateSite();
 }
 
