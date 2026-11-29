@@ -12,6 +12,25 @@ const OWNER_EMAIL = "braydenkennedy061@gmail.com";
 function str(fd: FormData, key: string) {
   return String(fd.get(key) ?? "").trim();
 }
+
+/** Audit detail formatting: quotes a value, marks blanks, truncates long text. */
+function fmtVal(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "(empty)";
+  const s = String(v);
+  return s.length > 80 ? `"${s.slice(0, 77)}..."` : `"${s}"`;
+}
+
+/** Builds "Label: "old" → "new"" segments for every field that actually
+ *  changed, so update entries in the audit log show exactly what was edited. */
+function diffFields(before: Record<string, unknown>, after: Record<string, unknown>, fields: [string, string][]): string {
+  const parts: string[] = [];
+  for (const [key, label] of fields) {
+    const b = before[key] == null ? "" : String(before[key]);
+    const a = after[key] == null ? "" : String(after[key]);
+    if (b !== a) parts.push(`${label}: ${fmtVal(b)} → ${fmtVal(a)}`);
+  }
+  return parts.join("; ");
+}
 function revalidateSite() {
   revalidatePath("/", "layout");
 }
@@ -37,18 +56,22 @@ export async function login(fd: FormData) {
   const password = str(fd, "password");
   const user = await db.user.findUnique({ where: { email } });
   if (!user || !(await verifyPassword(password, user.passwordHash))) {
+    await audit(user ? { id: user.id, email } : null, "LOGIN_FAILED", user ? "Wrong password" : "No account with that email");
     redirect("/login?error=1");
   }
   if (user.suspended) {
+    await audit({ id: user.id, email }, "LOGIN_BLOCKED", "Sign in blocked: account is suspended");
     redirect("/login?suspended=1");
   }
   await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-  await audit({ id: user.id, email }, "LOGIN", "");
+  await audit({ id: user.id, email }, "LOGIN", "Signed in");
   await createSession({ id: user.id, email: user.email, name: user.name, role: user.role, permissions: user.permissions });
   redirect("/admin");
 }
 
 export async function logout() {
+  const user = await getCurrentUser().catch(() => null);
+  if (user) await audit(user, "LOGOUT", "Signed out");
   destroySession();
   redirect("/");
 }
@@ -62,7 +85,7 @@ export async function acceptInvite(fd: FormData) {
   if (!invite || invite.claimedAt) throw new Error("This invite is invalid or has already been used");
   const user = await db.user.create({ data: { email: invite.email, name, passwordHash: await hashPassword(password), role: "ADMIN" } });
   await db.adminInvite.update({ where: { id: invite.id }, data: { claimedAt: new Date() } });
-  await audit({ id: user.id, email: user.email }, "ADMIN_INVITE_CLAIMED", invite.email);
+  await audit({ id: user.id, email: user.email }, "ADMIN_INVITE_CLAIMED", `${invite.email} (${name})`);
   await createSession({ id: user.id, email: user.email, name, role: "ADMIN", permissions: [] });
   redirect("/admin");
 }
@@ -106,7 +129,7 @@ export async function changePassword(fd: FormData) {
     redirect("/admin/account?error=1");
   }
   await db.user.update({ where: { id: session.id }, data: { passwordHash: await hashPassword(next) } });
-  await audit(session, "PASSWORD_CHANGED", "");
+  await audit(session, "PASSWORD_CHANGED", "Changed own password");
   redirect("/admin/account?done=1");
 }
 
@@ -117,7 +140,7 @@ export async function removeAdmin(fd: FormData) {
   if (!target || target.role === "OWNER") throw new Error("Cannot remove that account");
   if (target.id === owner.id) throw new Error("You cannot remove your own account");
   await db.user.delete({ where: { id } });
-  await audit(owner, "ADMIN_REMOVED", target.email);
+  await audit(owner, "ADMIN_REMOVED", `${target.email} (${target.name}, role ${target.role}, permissions: ${target.permissions.join(", ") || "none"})`);
   revalidateSite();
 }
 
@@ -128,7 +151,7 @@ export async function setAdminPermissions(fd: FormData) {
   if (!target || target.role === "OWNER") throw new Error("Cannot change that account");
   const permissions = permissionsFromForm(fd);
   await db.user.update({ where: { id }, data: { permissions } });
-  await audit(actor, "ADMIN_PERMISSIONS_UPDATED", `${target.email}: ${permissions.join(", ") || "none"}`);
+  await audit(actor, "ADMIN_PERMISSIONS_UPDATED", `${target.email}: [${target.permissions.join(", ") || "none"}] → [${permissions.join(", ") || "none"}]`);
   revalidateSite();
 }
 
@@ -145,7 +168,7 @@ export async function setAdminSuspended(fd: FormData) {
   if (!target || target.role === "OWNER") throw new Error("Cannot suspend that account");
   if (target.id === owner.id) throw new Error("You cannot suspend your own account");
   await db.user.update({ where: { id }, data: { suspended: suspend } });
-  await audit(owner, suspend ? "ADMIN_SUSPENDED" : "ADMIN_UNSUSPENDED", target.email);
+  await audit(owner, suspend ? "ADMIN_SUSPENDED" : "ADMIN_UNSUSPENDED", `${target.email} (${target.name})`);
   revalidateSite();
 }
 
@@ -160,7 +183,7 @@ export async function updateMaintenance(fd: FormData) {
     update: { maintenanceMode: on, maintenanceMessage: message || null },
     create: { id: 1, maintenanceMode: on, maintenanceMessage: message || null },
   });
-  await audit(owner, on ? "MAINTENANCE_ON" : "MAINTENANCE_OFF", message);
+  await audit(owner, on ? "MAINTENANCE_ON" : "MAINTENANCE_OFF", on ? (message ? `Enabled, visitor message: "${message}"` : "Enabled, no custom message") : "Disabled");
   revalidateSite();
 }
 
@@ -180,12 +203,17 @@ export async function revokeInvite(fd: FormData) {
 export async function updateConfig(fd: FormData) {
   const user = await requirePermission("config");
   const banner = str(fd, "bannerText");
+  const after = { discordUrl: str(fd, "discordUrl"), robloxGroupUrl: str(fd, "robloxGroupUrl"), xUrl: str(fd, "xUrl"), bannerText: banner || null };
+  const before = await db.siteConfig.findUnique({ where: { id: 1 } });
   await db.siteConfig.upsert({
     where: { id: 1 },
-    update: { discordUrl: str(fd, "discordUrl"), robloxGroupUrl: str(fd, "robloxGroupUrl"), xUrl: str(fd, "xUrl"), bannerText: banner || null },
-    create: { id: 1, discordUrl: str(fd, "discordUrl"), robloxGroupUrl: str(fd, "robloxGroupUrl"), xUrl: str(fd, "xUrl"), bannerText: banner || null },
+    update: after,
+    create: { id: 1, ...after },
   });
-  await audit(user, "CONFIG_UPDATED", "");
+  const d = before
+    ? diffFields(before, after, [["discordUrl", "Discord URL"], ["robloxGroupUrl", "Roblox group URL"], ["xUrl", "X URL"], ["bannerText", "Banner text"]])
+    : "Initial configuration saved";
+  await audit(user, "CONFIG_UPDATED", d || "Saved with no changes");
   revalidateSite();
 }
 
@@ -199,7 +227,7 @@ export async function createCommand(fd: FormData) {
   const cmd = await db.command.create({
     data: { name, slug, abbr: str(fd, "abbr"), tagline: str(fd, "tagline"), description: str(fd, "description"), discordUrl: str(fd, "discordUrl") || null, image: str(fd, "image"), sortOrder: (max._max.sortOrder ?? 0) + 1 },
   });
-  await audit(user, "COMMAND_CREATED", name);
+  await audit(user, "COMMAND_CREATED", `${name} (${str(fd, "abbr")}, /commands/${slug})`);
   revalidateSite();
   redirect(`/admin/commands/${cmd.id}`);
 }
@@ -207,11 +235,11 @@ export async function createCommand(fd: FormData) {
 export async function updateCommand(fd: FormData) {
   const user = await requirePermission("commands");
   const id = str(fd, "id");
-  await db.command.update({
-    where: { id },
-    data: { name: str(fd, "name"), abbr: str(fd, "abbr"), tagline: str(fd, "tagline"), description: str(fd, "description"), discordUrl: str(fd, "discordUrl") || null, image: str(fd, "image"), sortOrder: parseInt(str(fd, "sortOrder") || "0", 10) },
-  });
-  await audit(user, "COMMAND_UPDATED", str(fd, "name"));
+  const before = await db.command.findUnique({ where: { id } });
+  const data = { name: str(fd, "name"), abbr: str(fd, "abbr"), tagline: str(fd, "tagline"), description: str(fd, "description"), discordUrl: str(fd, "discordUrl") || null, image: str(fd, "image"), sortOrder: parseInt(str(fd, "sortOrder") || "0", 10) };
+  await db.command.update({ where: { id }, data });
+  const d = before ? diffFields(before, data, [["name", "Name"], ["abbr", "Abbreviation"], ["tagline", "Tagline"], ["description", "Description"], ["discordUrl", "Discord URL"], ["image", "Image"], ["sortOrder", "Sort order"]]) : "";
+  await audit(user, "COMMAND_UPDATED", before ? `${before.name}: ${d || "no field changes"}` : str(fd, "name"));
   revalidateSite();
 }
 
@@ -220,7 +248,7 @@ export async function deleteCommand(fd: FormData) {
   const id = str(fd, "id");
   const cmd = await db.command.findUnique({ where: { id } });
   await db.command.delete({ where: { id } });
-  await audit(user, "COMMAND_DELETED", cmd?.name ?? id);
+  await audit(user, "COMMAND_DELETED", cmd ? `${cmd.name} (${cmd.abbr}, /commands/${cmd.slug})` : id);
   revalidateSite();
   redirect("/admin/commands");
 }
@@ -230,21 +258,27 @@ export async function addUnit(fd: FormData) {
   const commandId = str(fd, "commandId");
   const max = await db.unit.aggregate({ where: { commandId }, _max: { sortOrder: true } });
   await db.unit.create({ data: { commandId, name: str(fd, "name"), description: str(fd, "description"), discordNote: str(fd, "discordNote") || "WIP", sortOrder: (max._max.sortOrder ?? 0) + 1 } });
-  await audit(user, "UNIT_ADDED", str(fd, "name"));
+  const parentCmd = await db.command.findUnique({ where: { id: commandId }, select: { name: true } });
+  await audit(user, "UNIT_ADDED", `${str(fd, "name")} (division of ${parentCmd?.name ?? commandId})`);
   revalidateSite();
 }
 
 export async function updateUnit(fd: FormData) {
   const user = await requirePermission("commands");
-  await db.unit.update({ where: { id: str(fd, "id") }, data: { name: str(fd, "name"), description: str(fd, "description"), discordNote: str(fd, "discordNote"), sortOrder: parseInt(str(fd, "sortOrder") || "0", 10) } });
-  await audit(user, "UNIT_UPDATED", str(fd, "name"));
+  const id = str(fd, "id");
+  const before = await db.unit.findUnique({ where: { id } });
+  const data = { name: str(fd, "name"), description: str(fd, "description"), discordNote: str(fd, "discordNote"), sortOrder: parseInt(str(fd, "sortOrder") || "0", 10) };
+  await db.unit.update({ where: { id }, data });
+  const d = before ? diffFields(before, data, [["name", "Name"], ["description", "Description"], ["discordNote", "Discord note"], ["sortOrder", "Sort order"]]) : "";
+  await audit(user, "UNIT_UPDATED", before ? `${before.name}: ${d || "no field changes"}` : str(fd, "name"));
   revalidateSite();
 }
 
 export async function deleteUnit(fd: FormData) {
   const user = await requirePermission("commands");
+  const before = await db.unit.findUnique({ where: { id: str(fd, "id") } });
   await db.unit.delete({ where: { id: str(fd, "id") } });
-  await audit(user, "UNIT_DELETED", str(fd, "name"));
+  await audit(user, "UNIT_DELETED", before?.name ?? str(fd, "name"));
   revalidateSite();
 }
 
@@ -253,21 +287,27 @@ export async function addStaff(fd: FormData) {
   const commandId = str(fd, "commandId");
   const max = await db.commandStaff.aggregate({ where: { commandId }, _max: { sortOrder: true } });
   await db.commandStaff.create({ data: { commandId, roleTitle: str(fd, "roleTitle"), rankLabel: str(fd, "rankLabel"), name: str(fd, "name"), sortOrder: (max._max.sortOrder ?? 0) + 1 } });
-  await audit(user, "STAFF_ADDED", `${str(fd, "roleTitle")}: ${str(fd, "name")}`);
+  const parentCmd2 = await db.command.findUnique({ where: { id: commandId }, select: { name: true } });
+  await audit(user, "STAFF_ADDED", `${str(fd, "roleTitle")}: ${str(fd, "name")} (${parentCmd2?.name ?? commandId})`);
   revalidateSite();
 }
 
 export async function updateStaff(fd: FormData) {
   const user = await requirePermission("commands");
-  await db.commandStaff.update({ where: { id: str(fd, "id") }, data: { roleTitle: str(fd, "roleTitle"), rankLabel: str(fd, "rankLabel"), name: str(fd, "name"), sortOrder: parseInt(str(fd, "sortOrder") || "0", 10) } });
-  await audit(user, "STAFF_UPDATED", `${str(fd, "roleTitle")}: ${str(fd, "name")}`);
+  const id = str(fd, "id");
+  const before = await db.commandStaff.findUnique({ where: { id } });
+  const data = { roleTitle: str(fd, "roleTitle"), rankLabel: str(fd, "rankLabel"), name: str(fd, "name"), sortOrder: parseInt(str(fd, "sortOrder") || "0", 10) };
+  await db.commandStaff.update({ where: { id }, data });
+  const d = before ? diffFields(before, data, [["roleTitle", "Role"], ["rankLabel", "Rank"], ["name", "Name"], ["sortOrder", "Sort order"]]) : "";
+  await audit(user, "STAFF_UPDATED", before ? `${before.roleTitle}: ${before.name}: ${d || "no field changes"}` : `${str(fd, "roleTitle")}: ${str(fd, "name")}`);
   revalidateSite();
 }
 
 export async function deleteStaff(fd: FormData) {
   const user = await requirePermission("commands");
+  const before = await db.commandStaff.findUnique({ where: { id: str(fd, "id") } });
   await db.commandStaff.delete({ where: { id: str(fd, "id") } });
-  await audit(user, "STAFF_DELETED", str(fd, "roleTitle"));
+  await audit(user, "STAFF_DELETED", before ? `${before.roleTitle}: ${before.name}` : str(fd, "roleTitle"));
   revalidateSite();
 }
 
@@ -277,21 +317,26 @@ export async function addLeadership(fd: FormData) {
   const user = await requirePermission("leadership");
   const max = await db.leadership.aggregate({ _max: { sortOrder: true } });
   await db.leadership.create({ data: { abbr: str(fd, "abbr"), title: str(fd, "title"), rankTitle: str(fd, "rankTitle"), name: str(fd, "name"), sortOrder: (max._max.sortOrder ?? 0) + 1 } });
-  await audit(user, "LEADERSHIP_ADDED", `${str(fd, "abbr")}: ${str(fd, "name")}`);
+  await audit(user, "LEADERSHIP_ADDED", `${str(fd, "abbr")} (${str(fd, "title")}, ${str(fd, "rankTitle")}): ${str(fd, "name")}`);
   revalidateSite();
 }
 
 export async function updateLeadership(fd: FormData) {
   const user = await requirePermission("leadership");
-  await db.leadership.update({ where: { id: str(fd, "id") }, data: { abbr: str(fd, "abbr"), title: str(fd, "title"), rankTitle: str(fd, "rankTitle"), name: str(fd, "name"), sortOrder: parseInt(str(fd, "sortOrder") || "0", 10) } });
-  await audit(user, "LEADERSHIP_UPDATED", `${str(fd, "abbr")}: ${str(fd, "name")}`);
+  const id = str(fd, "id");
+  const before = await db.leadership.findUnique({ where: { id } });
+  const data = { abbr: str(fd, "abbr"), title: str(fd, "title"), rankTitle: str(fd, "rankTitle"), name: str(fd, "name"), sortOrder: parseInt(str(fd, "sortOrder") || "0", 10) };
+  await db.leadership.update({ where: { id }, data });
+  const d = before ? diffFields(before, data, [["abbr", "Abbreviation"], ["title", "Position"], ["rankTitle", "Rank"], ["name", "Name"], ["sortOrder", "Sort order"]]) : "";
+  await audit(user, "LEADERSHIP_UPDATED", before ? `${before.abbr} (${before.title}): ${d || "no field changes"}` : `${str(fd, "abbr")}: ${str(fd, "name")}`);
   revalidateSite();
 }
 
 export async function deleteLeadership(fd: FormData) {
   const user = await requirePermission("leadership");
+  const before = await db.leadership.findUnique({ where: { id: str(fd, "id") } });
   await db.leadership.delete({ where: { id: str(fd, "id") } });
-  await audit(user, "LEADERSHIP_DELETED", str(fd, "abbr"));
+  await audit(user, "LEADERSHIP_DELETED", before ? `${before.abbr} (${before.title}): ${before.name}` : str(fd, "abbr"));
   revalidateSite();
 }
 
@@ -299,8 +344,12 @@ export async function deleteLeadership(fd: FormData) {
 
 export async function updateRank(fd: FormData) {
   const user = await requirePermission("ranks");
-  await db.rank.update({ where: { id: str(fd, "id") }, data: { code: str(fd, "code"), name: str(fd, "name"), sortOrder: parseInt(str(fd, "sortOrder") || "0", 10) } });
-  await audit(user, "RANK_UPDATED", `${str(fd, "code")}: ${str(fd, "name")}`);
+  const id = str(fd, "id");
+  const before = await db.rank.findUnique({ where: { id } });
+  const data = { code: str(fd, "code"), name: str(fd, "name"), sortOrder: parseInt(str(fd, "sortOrder") || "0", 10) };
+  await db.rank.update({ where: { id }, data });
+  const d = before ? diffFields(before, data, [["code", "Grade"], ["name", "Rank"], ["sortOrder", "Sort order"]]) : "";
+  await audit(user, "RANK_UPDATED", before ? `${before.code} ${before.name}: ${d || "no field changes"}` : `${str(fd, "code")}: ${str(fd, "name")}`);
   revalidateSite();
 }
 
@@ -309,21 +358,26 @@ export async function updateRank(fd: FormData) {
 export async function createAnnouncement(fd: FormData) {
   const user = await requirePermission("announcements");
   await db.announcement.create({ data: { title: str(fd, "title"), body: str(fd, "body"), featured: fd.get("featured") === "on" } });
-  await audit(user, "ANNOUNCEMENT_CREATED", str(fd, "title"));
+  await audit(user, "ANNOUNCEMENT_CREATED", `${str(fd, "title")}${fd.get("featured") === "on" ? " (featured)" : ""}`);
   revalidateSite();
 }
 
 export async function updateAnnouncement(fd: FormData) {
   const user = await requirePermission("announcements");
-  await db.announcement.update({ where: { id: str(fd, "id") }, data: { title: str(fd, "title"), body: str(fd, "body"), featured: fd.get("featured") === "on" } });
-  await audit(user, "ANNOUNCEMENT_UPDATED", str(fd, "title"));
+  const id = str(fd, "id");
+  const before = await db.announcement.findUnique({ where: { id } });
+  const data = { title: str(fd, "title"), body: str(fd, "body"), featured: fd.get("featured") === "on" };
+  await db.announcement.update({ where: { id }, data });
+  const d = before ? diffFields(before, data, [["title", "Title"], ["body", "Body"], ["featured", "Featured"]]) : "";
+  await audit(user, "ANNOUNCEMENT_UPDATED", before ? `${before.title}: ${d || "no field changes"}` : str(fd, "title"));
   revalidateSite();
 }
 
 export async function deleteAnnouncement(fd: FormData) {
   const user = await requirePermission("announcements");
+  const before = await db.announcement.findUnique({ where: { id: str(fd, "id") } });
   await db.announcement.delete({ where: { id: str(fd, "id") } });
-  await audit(user, "ANNOUNCEMENT_DELETED", str(fd, "title"));
+  await audit(user, "ANNOUNCEMENT_DELETED", before?.title ?? str(fd, "title"));
   revalidateSite();
 }
 
@@ -333,14 +387,15 @@ export async function addAffiliate(fd: FormData) {
   const user = await requirePermission("affiliates");
   const max = await db.affiliate.aggregate({ _max: { sortOrder: true } });
   await db.affiliate.create({ data: { name: str(fd, "name"), url: str(fd, "url"), description: str(fd, "description"), sortOrder: (max._max.sortOrder ?? 0) + 1 } });
-  await audit(user, "AFFILIATE_ADDED", str(fd, "name"));
+  await audit(user, "AFFILIATE_ADDED", `${str(fd, "name")} (${str(fd, "url") || "no link"})`);
   revalidateSite();
 }
 
 export async function deleteAffiliate(fd: FormData) {
   const user = await requirePermission("affiliates");
+  const before = await db.affiliate.findUnique({ where: { id: str(fd, "id") } });
   await db.affiliate.delete({ where: { id: str(fd, "id") } });
-  await audit(user, "AFFILIATE_DELETED", str(fd, "name"));
+  await audit(user, "AFFILIATE_DELETED", before ? `${before.name} (${before.url || "no link"})` : str(fd, "name"));
   revalidateSite();
 }
 
