@@ -37,6 +37,30 @@ body { @apply bg-bone text-ink font-sans antialiased; }
 .nav-link { position: relative; }
 .nav-link::after { content: ""; position: absolute; left: 0; bottom: -6px; height: 2px; width: 100%; background: #C5A253; transform: scaleX(0); transform-origin: left; transition: transform 0.3s ease; }
 .nav-link:hover::after { transform: scaleX(1); }
+/* Dark mode: toggled client side (button in the header), stored in
+   localStorage, applied as a .dark class on <html> before first paint.
+   Brand surfaces (ink, paper, scarlet, gold) stay as they are; these
+   overrides only re-skin the light content surfaces and neutral text. */
+.dark body { background: #101012; color: #ECECE8; }
+.dark .bg-white { background-color: #1B1B1E; }
+.dark .bg-bone { background-color: #17171A; }
+.dark .card, .dark .admin-card { background-color: #1B1B1E; border-color: #2E2E33; }
+.dark .text-ink { color: #F0F0EC; }
+.dark .bg-paper.text-ink { color: #0A0A0A; }
+.dark .text-neutral-800 { color: #E5E5E0; }
+.dark .text-neutral-700 { color: #CFCFCA; }
+.dark .text-neutral-600 { color: #A9A9A4; }
+.dark .text-neutral-300 { color: #3A3A3E; }
+.dark .text-ash { color: #9A9A96; }
+.dark .border-neutral-200 { border-color: #2E2E33; }
+.dark .border-neutral-300 { border-color: #3A3A40; }
+.dark .border-neutral-400 { border-color: #4A4A52; }
+.dark .divide-neutral-100 > :not([hidden]) ~ :not([hidden]) { border-color: #26262B; }
+.dark .divide-neutral-200 > :not([hidden]) ~ :not([hidden]) { border-color: #2E2E33; }
+.dark .field, .dark .tbl-input { background-color: #141416; color: #ECECE8; border-color: #3A3A40; }
+.dark .label { color: #A9A9A4; }
+.dark input::placeholder, .dark textarea::placeholder { color: #6E6E68; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   html { scroll-behavior: auto; }
