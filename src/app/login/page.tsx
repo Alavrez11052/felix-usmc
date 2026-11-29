@@ -5,7 +5,7 @@ import { login } from "@/lib/actions";
 
 export const metadata = { title: "Admin Login" };
 
-export default async function Login({ searchParams }: { searchParams: { error?: string } }) {
+export default async function Login({ searchParams }: { searchParams: { error?: string; suspended?: string } }) {
   const count = await db.user.count();
   if (count === 0) redirect("/setup");
   const user = await getCurrentUser();
@@ -16,6 +16,9 @@ export default async function Login({ searchParams }: { searchParams: { error?: 
       <p className="mt-3 text-sm text-neutral-600">Authorized administrators only. Sign in with the email address you were invited with.</p>
       {searchParams.error && (
         <p className="mt-4 border border-ink bg-bone px-4 py-3 text-sm font-semibold">Invalid email or password.</p>
+      )}
+      {searchParams.suspended && (
+        <p className="mt-4 border border-ink bg-bone px-4 py-3 text-sm font-semibold">This account has been suspended by the site owner.</p>
       )}
       <form action={login} className="mt-6 space-y-4">
         <div>
