@@ -18,13 +18,15 @@ enum Role {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
+  id           String    @id @default(cuid())
+  email        String    @unique
   passwordHash String
   name         String
-  role         Role     @default(ADMIN)
-  permissions  String[] @default([])
-  createdAt    DateTime @default(now())
+  role         Role      @default(ADMIN)
+  permissions  String[]  @default([])
+  suspended    Boolean   @default(false)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
 }
 
 model AdminInvite {
@@ -36,11 +38,18 @@ model AdminInvite {
 }
 
 model SiteConfig {
-  id            Int     @id @default(1)
-  discordUrl    String  @default("")
-  robloxGroupUrl String @default("")
-  xUrl          String  @default("")
-  bannerText    String?
+  id                 Int     @id @default(1)
+  discordUrl         String  @default("")
+  robloxGroupUrl     String  @default("")
+  xUrl               String  @default("")
+  bannerText         String?
+  maintenanceMode    Boolean @default(false)
+  maintenanceMessage String?
+}
+
+model VisitorPing {
+  id       String   @id
+  lastSeen DateTime @default(now())
 }
 
 model Command {
