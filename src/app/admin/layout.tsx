@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { logout } from "@/lib/actions";
 
-const NAV: { href: string; label: string; perm?: string }[] = [
+const NAV: { href: string; label: string; perm?: string; ownerOnly?: boolean }[] = [
   { href: "/admin", label: "Overview" },
   { href: "/admin/commands", label: "Commands", perm: "commands" },
   { href: "/admin/leadership", label: "Chain of Command", perm: "leadership" },
@@ -13,6 +13,7 @@ const NAV: { href: string; label: string; perm?: string }[] = [
   { href: "/admin/announcements", label: "Announcements", perm: "announcements" },
   { href: "/admin/affiliates", label: "Affiliates", perm: "affiliates" },
   { href: "/admin/admins", label: "Administrators", perm: "admins" },
+  { href: "/admin/owner", label: "Owner Panel", ownerOnly: true },
   { href: "/admin/config", label: "Configuration", perm: "config" },
   { href: "/admin/audit", label: "Audit Log", perm: "audit" },
   { href: "/admin/account", label: "My Account" },
@@ -33,7 +34,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <div className="mt-2 inline-block bg-paper text-ink text-[10px] font-display font-bold uppercase tracking-widest px-2 py-1">{user.role}</div>
         </div>
         <nav className="mt-4 border border-neutral-300 divide-y divide-neutral-200 bg-white">
-          {NAV.filter((n) => !n.perm || hasPermission(user, n.perm)).map((n) => (
+          {NAV.filter((n) => (!n.perm || hasPermission(user, n.perm)) && (!n.ownerOnly || user.role === "OWNER")).map((n) => (
             <Link key={n.href} href={n.href} className="block px-4 py-3 text-sm font-display font-bold uppercase tracking-widest hover:bg-bone">{n.label}</Link>
           ))}
           <form action={logout}>
