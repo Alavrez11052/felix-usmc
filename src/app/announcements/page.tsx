@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getAnnouncements } from "@/lib/data";
 
 export const metadata = { title: "Announcements" };
@@ -6,7 +7,10 @@ export default async function Announcements() {
   const announcements = await getAnnouncements();
   return (
     <div className="mx-auto max-w-5xl px-4 py-14">
-      <h1 className="h-display text-4xl border-l-8 border-scarlet pl-4">Announcements</h1>
+      <div className="flex flex-wrap items-center gap-4">
+        <h1 className="h-display text-4xl border-l-8 border-scarlet pl-4 flex-1">Announcements</h1>
+        <Link href="/announcements/request" className="btn-black">Request an Announcement</Link>
+      </div>
       {announcements.length === 0 ? (
         <p className="mt-6 text-neutral-600">No announcements have been published yet.</p>
       ) : (
