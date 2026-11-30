@@ -15,7 +15,7 @@ export default function RequestHallOfHonor({ searchParams }: { searchParams: { s
         <div className="card mt-8 p-6">
           <h2 className="font-display font-bold uppercase tracking-wide">Nomination Sent</h2>
           <p className="mt-2 text-neutral-700">
-            Your nomination is in. An admin will review it, and if it is approved the Marine will appear on the
+            Your nomination is in. An admin will review it, and if it is approved, the Marine will appear on the
             Hall of Honor page.
           </p>
           <Link href="/hall-of-honor" className="btn-black mt-5">Back to Hall of Honor</Link>
@@ -36,7 +36,7 @@ export default function RequestHallOfHonor({ searchParams }: { searchParams: { s
             </div>
             <div>
               <label className="label" htmlFor="citation">Why they deserve it</label>
-              <textarea className="field" id="citation" name="citation" rows={6} required maxLength={1000} placeholder="What they did for the unit" />
+              <textarea className="field" id="citation" name="citation" rows={6} required maxLength={1000} placeholder="What they did for the community or command" />
             </div>
             <div>
               <label className="label" htmlFor="requesterName">Your name or username</label>
