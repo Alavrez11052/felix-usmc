@@ -12,7 +12,7 @@ export default async function HallOfHonor() {
         <Link href="/hall-of-honor/request" className="btn-black">Nominate Someone</Link>
       </div>
       <p className="mt-4 text-neutral-700 leading-relaxed max-w-3xl">
-        The Hall of Honor recognizes Marines who went above and beyond for this unit. Inductees are nominated by
+        The Hall of Honor recognizes Marines who went above and beyond for the community or a specific command. Inductees are nominated by
         fellow members and approved by the staff.
       </p>
       {entries.length === 0 ? (
