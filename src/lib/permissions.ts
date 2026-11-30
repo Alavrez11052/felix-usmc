@@ -3,6 +3,7 @@ export const PERMISSIONS = [
   { key: "leadership", label: "HQ chain of command" },
   { key: "ranks", label: "Rank structure" },
   { key: "announcements", label: "Announcements" },
+  { key: "hall", label: "Hall of Honor" },
   { key: "affiliates", label: "Affiliated groups" },
   { key: "config", label: "Site configuration & links" },
   { key: "audit", label: "Audit log (view)" },
