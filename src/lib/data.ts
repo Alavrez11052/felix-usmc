@@ -34,6 +34,10 @@ export async function getAnnouncements() {
   return db.announcement.findMany({ orderBy: { createdAt: "desc" } });
 }
 
+export async function getHallOfHonorEntries() {
+    return db.hallOfHonorEntry.findMany({ orderBy: { createdAt: "desc" } });
+}
+
 export async function getAffiliates() {
   return db.affiliate.findMany({ orderBy: { sortOrder: "asc" } });
 }
