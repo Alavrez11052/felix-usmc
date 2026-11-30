@@ -34,6 +34,7 @@ export default async function Footer() {
             <li><Link href="/commands" className="hover:text-paper">Our Commands</Link></li>
             <li><Link href="/chain-of-command" className="hover:text-paper">Chain of Command</Link></li>
             <li><Link href="/ranks" className="hover:text-paper">Rank Structure</Link></li>
+                        <li><Link href="/hall-of-honor" className="hover:text-paper">Hall of Honor</Link></li>
             <li><Link href="/enlist" className="hover:text-paper">Enlist</Link></li>
           </ul>
         </div>
