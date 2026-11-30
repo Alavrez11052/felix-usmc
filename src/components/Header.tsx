@@ -43,11 +43,16 @@ const LINKS = [
   { href: "/", label: "Home" },
   { href: "/announcements", label: "Announcements" },
   { href: "/commands", label: "Commands" },
+];
+
+const ABOUT_LINKS = [
+  { href: "/about", label: "About Us" },
   { href: "/chain-of-command", label: "Chain of Command" },
   { href: "/ranks", label: "Rank Structure" },
   { href: "/affiliates", label: "Affiliates" },
-  { href: "/about", label: "About Us" },
 ];
+
+const ALL_LINKS = [...LINKS, ...ABOUT_LINKS];
 
 export default function Header({ bannerText, loggedIn }: { bannerText?: string | null; loggedIn: boolean }) {
   const [open, setOpen] = useState(false);
@@ -70,15 +75,30 @@ export default function Header({ bannerText, loggedIn }: { bannerText?: string |
             {LINKS.map((l) => (
               <Link key={l.href} href={l.href} className="nav-link whitespace-nowrap py-2 hover:text-goldsoft text-paper/85 transition-colors">{l.label}</Link>
             ))}
+            <div className="relative group">
+              <button type="button" className="nav-link whitespace-nowrap py-2 hover:text-goldsoft text-paper/85 transition-colors flex items-center gap-1.5 uppercase font-display font-bold tracking-wide text-sm">
+                About
+                <svg width="10" height="6" viewBox="0 0 10 6" fill="none" aria-hidden="true"><path d="M1 1l4 4 4-4" stroke="currentColor" strokeWidth="1.5" /></svg>
+              </button>
+              <div className="absolute left-1/2 -translate-x-1/2 top-full pt-2 opacity-0 invisible translate-y-1 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 transition-all duration-200 z-50">
+                <div className="bg-ink border border-white/15 shadow-2xl py-2 min-w-60">
+                  {ABOUT_LINKS.map((l) => (
+                    <Link key={l.href} href={l.href} className="block px-5 py-2.5 whitespace-nowrap text-paper/80 hover:text-paper hover:bg-white/5 border-l-2 border-transparent hover:border-gold transition-colors">{l.label}</Link>
+                  ))}
+                </div>
+              </div>
+            </div>
           </nav>
           <div className="flex items-center gap-3 ml-auto lg:ml-0">
             <ThemeToggle />
             <Link href="/enlist" className="hidden sm:inline-block whitespace-nowrap bg-scarlet text-white font-display font-bold uppercase tracking-widest text-xs px-4 py-2.5 rounded-md shadow border-2 border-scarlet hover:bg-scarletdeep hover:border-scarletdeep transition-all">
               Enlist Now
             </Link>
-            <Link href={loggedIn ? "/admin" : "/login"} className="hidden sm:inline-block whitespace-nowrap text-paper/70 hover:text-paper text-xs font-display font-bold uppercase tracking-widest">
-              Site Management Panel
-            </Link>
+            {loggedIn && (
+              <Link href="/admin" className="hidden sm:inline-block whitespace-nowrap text-paper/70 hover:text-paper text-xs font-display font-bold uppercase tracking-widest">
+                Site Management Panel
+              </Link>
+            )}
             <button onClick={() => setOpen(!open)} aria-label="Menu" className="lg:hidden text-paper text-2xl leading-none px-2">
               {open ? "✕" : "☰"}
             </button>
@@ -86,7 +106,7 @@ export default function Header({ bannerText, loggedIn }: { bannerText?: string |
         </div>
         {open && (
           <nav className="anim-menu lg:hidden border-t border-white/15 px-4 py-2 flex flex-col text-sm font-display font-bold uppercase tracking-widest">
-            {LINKS.map((l) => (
+            {ALL_LINKS.map((l) => (
               <Link key={l.href} href={l.href} onClick={() => setOpen(false)} className="py-2.5 border-b border-white/5">{l.label}</Link>
             ))}
             <Link href="/enlist" onClick={() => setOpen(false)} className="py-2.5 border-b border-white/5">Enlist Now</Link>
