@@ -25,7 +25,7 @@ export default async function AdminAudit() {
               </span>
             </div>
             <div className="mt-3 bg-bone border border-black/5 p-3 text-[13px] leading-relaxed text-neutral-700 [overflow-wrap:anywhere]">
-              {l.details.split(" · ").map((seg, i) => (
+              {l.details.split(/ · |; /).map((seg, i) => (
                 <div key={i} className={i > 0 ? "mt-1" : undefined}>{seg}</div>
               ))}
             </div>
