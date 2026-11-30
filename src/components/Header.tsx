@@ -49,6 +49,7 @@ const ABOUT_LINKS = [
   { href: "/about", label: "About Us" },
   { href: "/chain-of-command", label: "Chain of Command" },
   { href: "/ranks", label: "Rank Structure" },
+  { href: "/hall-of-honor", label: "Hall of Honor" },
   { href: "/affiliates", label: "Affiliates" },
 ];
 
