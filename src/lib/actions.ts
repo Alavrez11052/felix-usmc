@@ -444,3 +444,79 @@ export async function currentUserEmail() {
   const u = await getCurrentUser();
   return u?.email ?? "";
 }
+
+
+/* ---------------- Hall of Honor ---------------- */
+
+/** Public: anyone can nominate someone for the Hall of Honor. The "website"
+ *  field is a honeypot: real visitors never see it, bots fill it in and the
+ *  submission is dropped while pretending it worked. */
+export async function submitHallOfHonorRequest(fd: FormData) {
+    if (str(fd, "website")) redirect("/hall-of-honor/request?sent=1");
+    const nomineeName = str(fd, "nomineeName").slice(0, 80);
+    const nomineeRank = str(fd, "nomineeRank").slice(0, 60);
+    const citation = str(fd, "citation").slice(0, 1000);
+    const requesterName = str(fd, "requesterName").slice(0, 80);
+    if (!nomineeName || !citation || !requesterName) redirect("/hall-of-honor/request?error=1");
+    await db.hallOfHonorRequest.create({ data: { nomineeName, nomineeRank, citation, requesterName } });
+    await audit(null, "HALL_OF_HONOR_REQUESTED", `${requesterName} nominated ${nomineeName}`);
+    revalidateSite();
+    redirect("/hall-of-honor/request?sent=1");
+}
+
+/** Admin: approve a nomination and publish it to the Hall of Honor. The
+ *  name, rank and citation can be edited in the review form first. */
+export async function approveHallOfHonorRequest(fd: FormData) {
+    const user = await requirePermission("hall");
+    const id = str(fd, "id");
+    const req = await db.hallOfHonorRequest.findUnique({ where: { id } });
+    if (!req) throw new Error("That request no longer exists");
+    const name = str(fd, "nomineeName") || req.nomineeName;
+    const rank = str(fd, "nomineeRank");
+    const citation = str(fd, "citation") || req.citation;
+    await db.hallOfHonorEntry.create({ data: { name, rank, citation } });
+    await db.hallOfHonorRequest.delete({ where: { id } });
+    await audit(user, "HALL_OF_HONOR_REQUEST_APPROVED", `${name} inducted (nominated by ${req.requesterName})`);
+    revalidateSite();
+}
+
+export async function denyHallOfHonorRequest(fd: FormData) {
+    const user = await requirePermission("hall");
+    const id = str(fd, "id");
+    const req = await db.hallOfHonorRequest.findUnique({ where: { id } });
+    if (req) {
+          await db.hallOfHonorRequest.delete({ where: { id } });
+          await audit(user, "HALL_OF_HONOR_REQUEST_DENIED", `${req.nomineeName} (nominated by ${req.requesterName})`);
+    }
+    revalidateSite();
+}
+
+export async function createHallOfHonorEntry(fd: FormData) {
+    const user = await requirePermission("hall");
+    const name = str(fd, "name");
+    if (!name) return;
+    await db.hallOfHonorEntry.create({ data: { name, rank: str(fd, "rank"), citation: str(fd, "citation") } });
+    await audit(user, "HALL_OF_HONOR_ADDED", name);
+    revalidateSite();
+}
+
+export async function updateHallOfHonorEntry(fd: FormData) {
+    const user = await requirePermission("hall");
+    const id = str(fd, "id");
+    const before = await db.hallOfHonorEntry.findUnique({ where: { id } });
+    if (!before) throw new Error("That entry no longer exists");
+    const after = { name: str(fd, "name"), rank: str(fd, "rank"), citation: str(fd, "citation") };
+    await db.hallOfHonorEntry.update({ where: { id }, data: after });
+    const d = diffFields(before, after, [["name", "Name"], ["rank", "Rank"], ["citation", "Citation"]]);
+    await audit(user, "HALL_OF_HONOR_UPDATED", `${after.name || before.name}: ${d || "no field changes"}`);
+    revalidateSite();
+}
+
+export async function deleteHallOfHonorEntry(fd: FormData) {
+    const user = await requirePermission("hall");
+    const id = str(fd, "id");
+    const before = await db.hallOfHonorEntry.findUnique({ where: { id } });
+    await db.hallOfHonorEntry.delete({ where: { id } });
+    await audit(user, "HALL_OF_HONOR_DELETED", before ? before.name : id);
+    revalidateSite();
+}
