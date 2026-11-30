@@ -41,6 +41,7 @@ function ThemeToggle() {
 
 const LINKS = [
   { href: "/", label: "Home" },
+  { href: "/announcements", label: "Announcements" },
   { href: "/commands", label: "Commands" },
   { href: "/chain-of-command", label: "Chain of Command" },
   { href: "/ranks", label: "Rank Structure" },
